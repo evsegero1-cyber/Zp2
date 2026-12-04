@@ -113,3 +113,18 @@ jobs:
           ./tests/rules/node_modules/.bin/firebase deploy --only hosting,firestore:rules,firestore:indexes --project "$FIREBASE_PROJECT_ID" --non-interactive
           rm -f "$RUNNER_TEMP/sa.json"
           echo "Готово: https://$FIREBASE_PROJECT_ID.web.app"
+
+      - name: Перенос истории рабочих смен
+        if: env.HAS_DEPLOY_KEY == 'true' && github.ref == 'refs/heads/main'
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          cd "$PROJ/scripts/usage"
+          npm install --no-audit --no-fund --silent
+          node --input-type=module <<'JS'
+          import { initializeApp, cert } from 'firebase-admin/app';
+          import { getFirestore } from 'firebase-admin/firestore';
+          import { migrateShiftHistory } from './shift-history.mjs';
+          const db = getFirestore(initializeApp({ credential: cert(JSON.parse(process.env.SA)) }));
+          try { await migrateShiftHistory(db); } finally { await db.terminate(); }
+          JS
